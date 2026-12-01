@@ -8,14 +8,25 @@ V2Ray 一键部署工具 · VMess + gRPC + TLS
 
 依赖：本机 Python 3.10+、SSH、curl；服务器 Debian/Ubuntu **amd64**，SSH 用户具有免密 sudo。原流程实测 Debian 13。云防火墙需对公网放行 **TCP 80 和 443**；若用自定义代理端口，同样放行该端口。80 必须保留用于证书续期。
 
+### 一条命令：下载并直接执行
+
+在本机终端运行，先把 `USER@PUBLIC_IP` 换成实际 SSH 目标。命令自动拉取项目、安装依赖并部署，无需手动进入目录：
+
 ```bash
-git clone git@github.com:alphajc/v2kit.git
+d="$(mktemp -d)" && git -c credential.helper= -c core.sshCommand='ssh -F /dev/null' clone --depth 1 git@github.com:alphajc/v2kit.git "$d/v2kit" && bash "$d/v2kit/run.sh" deploy --target USER@PUBLIC_IP --output "$PWD/v2kit-output"
+```
+
+仓库为私有仓库，本机需已有 GitHub SSH 访问授权。源码与依赖保存在临时目录；二维码、导入链接和验证报告写入运行命令时所在目录的 `v2kit-output/`，不随临时源码丢失。已有节点仅验证和重新生成二维码，将命令中的 `deploy` 换成 `export`，不修改服务器。
+
+### 下载后长期复用
+
+```bash
+git -c credential.helper= -c core.sshCommand='ssh -F /dev/null' clone git@github.com:alphajc/v2kit.git
 cd v2kit
-# 将 USER@PUBLIC_IP 换成实际 SSH 目标。
 bash run.sh deploy --target USER@PUBLIC_IP
 ```
 
-已有节点重新验证并出二维码（**不修改服务器**）：
+以下命令在项目目录内执行。已有节点重新验证并出二维码（**不修改服务器**）：
 
 ```bash
 bash run.sh export --target USER@PUBLIC_IP
@@ -31,6 +42,8 @@ bash run.sh renew-test --target USER@PUBLIC_IP
 可选：`--identity ~/.ssh/KEY`、`--port 8443`、`--client-binary /path/to/v2ray`、`--output /absolute/path`。默认忽略 SSH 全局 Include；依赖特定配置时显式 `--ssh-config ~/.ssh/config`。禁止通过关闭主机密钥检查或复制私钥来绕过权限。
 
 ## 产物
+
+一条命令下载执行时，以下文件位于当前目录的 `v2kit-output/`；在已下载项目内运行且未指定 `--output` 时，默认位于项目 `output/`。
 
 - `output/vmess-grpc-tls.png`：扫码导入，已本地反解匹配实际配置。
 - `output/vmess-grpc-tls.txt`：VMess 导入链接。
