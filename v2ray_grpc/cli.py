@@ -216,6 +216,28 @@ def verify_connection(connection, binary, output):
     return report
 
 
+def mihomo_config(connection):
+    quote = json.dumps
+    return ('mixed-port: 7890\nallow-lan: false\nipv6: true\nmode: rule\nlog-level: warning\n'
+            'proxies:\n  - name: "v2kit"\n    type: vmess\n'
+            '    server: ' + quote(connection['server']) + '\n'
+            '    port: ' + str(connection['port']) + '\n'
+            '    uuid: ' + quote(connection['uuid']) + '\n'
+            '    alterId: 0\n    cipher: auto\n    udp: false\n    tls: true\n'
+            '    servername: ' + quote(connection['server']) + '\n'
+            '    skip-cert-verify: false\n    alpn: ["h2"]\n    network: grpc\n'
+            '    grpc-opts:\n      grpc-service-name: ' + quote(connection['serviceName']) + '\n'
+            'proxy-groups:\n  - name: "PROXY"\n    type: select\n    proxies: ["v2kit", "DIRECT"]\n'
+            'rules:\n  - "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve"\n'
+            '  - "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve"\n'
+            '  - "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve"\n'
+            '  - "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve"\n'
+            '  - "IP-CIDR6,::1/128,DIRECT,no-resolve"\n'
+            '  - "IP-CIDR6,fc00::/7,DIRECT,no-resolve"\n'
+            '  - "IP-CIDR6,fe80::/10,DIRECT,no-resolve"\n'
+            '  - "MATCH,PROXY"\n')
+
+
 def generate_files(connection, output):
     import qrcode
     import zxingcpp
@@ -235,6 +257,7 @@ def generate_files(connection, output):
         raise RuntimeError('QR decode validation failed')
     secure_write(output / 'vmess-grpc-tls.txt', link + '\n')
     secure_write(output / 'v2ray-client.json', json.dumps(client_config(connection, 10808), indent=2) + '\n')
+    secure_write(output / 'mihomo.yaml', mihomo_config(connection))
     print(f'QR decoded and matched deployed configuration. Files: {output}')
 
 

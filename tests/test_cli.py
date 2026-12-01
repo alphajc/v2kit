@@ -112,3 +112,23 @@ def test_ignored_secret_outputs():
     text = (cli.ROOT / '.gitignore').read_text()
     for item in ['output/', '.cache/', '.venv/', '*.pem', '*.key', '.env*']:
         assert item in text
+
+def test_mihomo_ipv4_ipv6_config_has_strict_tls():
+    import yaml
+    for address in ('43.164.196.103','240d:c000:f0df:a700:a490:f978:c464:0'):
+        c={'server':address,'port':443,'uuid':str(uuid.uuid4()),'serviceName':'test.grpc','network':'grpc','tls':'tls'}
+        cfg=yaml.safe_load(cli.mihomo_config(c));p=cfg['proxies'][0]
+        assert p['server']==address and p['uuid']==c['uuid']
+        assert p['tls'] is True and p['skip-cert-verify'] is False
+        assert p['network']=='grpc' and p['grpc-opts']['grpc-service-name']=='test.grpc'
+        assert p['servername']==address and p['alpn']==['h2']
+        assert p['udp'] is False and cfg['allow-lan'] is False and cfg['ipv6'] is True
+        assert cfg['rules'][-1]=='MATCH,PROXY'
+
+
+def test_generated_mihomo_file_permissions(tmp_path):
+    import yaml
+    c=connection();cli.generate_files(c,tmp_path)
+    p=tmp_path/'mihomo.yaml'
+    assert yaml.safe_load(p.read_text())['proxies'][0]['uuid']==c['uuid']
+    assert p.stat().st_mode & 0o777==0o600

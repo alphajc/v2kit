@@ -40,9 +40,17 @@ def test_generated_python_heredocs_compile():
     import re
     script=(ROOT/'install.sh').read_text()
     count=0
-    for tag in ['PY','V2KIT_PLAN_PY','V2KIT_LOCAL_PY','V2KIT_CHECK_DEPS_PY']:
+    for tag in ['PY','V2KIT_PLAN_PY','V2KIT_LOCAL_PY','V2KIT_CHECK_DEPS_PY','V2KIT_TUNE_PY']:
         pattern=r"<<'"+tag+r"'[^\n]*\n(.*?)\n"+tag+r"(?:\n|$)"
         for match in re.finditer(pattern,script,re.S):
             compile(match.group(1),'<generated-'+tag+'>','exec')
             count+=1
     assert count>=7
+
+def test_documented_shell_commands_parse():
+    import re
+    for name in ('README.md','docs/NETWORK.md','docs/KERNELS.md','docs/CLIENTS.md'):
+        text=(ROOT/name).read_text()
+        assert '\ne```' not in text
+        for block in re.findall(r'```bash\n(.*?)\n```',text,re.S):
+            subprocess.run(['bash','-n'],input=block,text=True,check=True)

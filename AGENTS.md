@@ -9,6 +9,8 @@
 - 续期验证：`bash run.sh renew-test --target USER@PUBLIC_IP`。
 - SSH 默认使用 `-F /dev/null`，不加载无关 Include。仅在明确需要时使用 `--ssh-config`；权限拒绝时先请求授权，不绕过。
 - 失败按 docs/TROUBLESHOOTING.md 排查；禁止切换自签证书或 allowInsecure。
+- 网络调优默认禁用。仅用户明确启用时使用`--tune-network`；`--check-network`只读，`--rollback-network`精确回滚。不自动换内核、重启、替换网卡qdisc或扩大缓冲。
+- 客户端文档在docs/CLIENTS.md，内核/网络文档在docs/KERNELS.md、docs/NETWORK.md；所有客户端保持严格TLS。新导出包含mihomo.yaml，不入库。
 - output/、.cache/、.venv/、任何 UUID 导入链接/二维码/私钥不入库。
 - GitHub 推送必须强制 credential.helper 为空，避免用户全局 CNB helper 将其他平台凭据发给 GitHub；优先 SSH。
 - 改代码后：`python -m pytest -q`、`bash -n run.sh v2ray_grpc/remote.sh`，再跑只读 export。

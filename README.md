@@ -62,6 +62,29 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 
 其他参数：`--port 8443`、`--output /绝对路径`、`--help`。自定义端口也需在云防火墙放行。
 
+## 客户端使用
+
+桌面v2rayN或Android v2rayNG可导入VMess链接/二维码，选择节点后开启系统代理/VPN；Mihomo客户端可直接导入生成的`mihomo.yaml`。IPv6节点需要客户端网络能访问公网IPv6，所有客户端保持TLS证书校验开启。
+
+完整导入、路由、命令行验证和故障处理见[客户端使用](docs/CLIENTS.md)。
+
+## 网络与内核
+
+默认不改变主机网络参数；需要时在服务器内显式操作：
+
+```bash
+# 只读检查，不加载模块、不改参数。
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --check-network
+# 显式应用当前内核支持的BBR + fq，再继续安装/验收。
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --tune-network
+# 恢复首次记录的原值，不重启服务。
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --rollback-network
+```
+
+这些参数作用于整台主机，不只V2Ray；默认不调大缓冲/backlog、不换内核、不改既有网卡队列。原值自动备份，已有管理员配置冲突时停止。`default_qdisc`不会替换现有网卡qdisc，普通`bbr`名称也不能单独证明是BBRv3。
+
+详见[网络调优与回滚](docs/NETWORK.md)和[专用内核选型](docs/KERNELS.md)。
+
 ## 结果
 
 默认保存到服务器 **`/var/lib/v2kit/output/`**，仅 root 可读：
@@ -71,6 +94,7 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 | `vmess-grpc-tls.png` | VMess 二维码，终端也直接显示 |
 | `vmess-grpc-tls.txt` | VMess 导入链接 |
 | `v2ray-client.json` | 客户端核心配置，SOCKS5 127.0.0.1:10808 |
+| `mihomo.yaml` | 使用Mihomo核心的客户端可直接导入，混合代理端口7890，仅本机可访问 |
 | `verification.json` | 主地址的 TLS、h2、对应地址族出口与 HTTPS 验证结果 |
 | `ipv6/` 或 `ipv4/` | 第二地址的独立二维码、链接、配置与验收结果（双栈时） |
 | `endpoints.json` | 每个入口的独立验收状态；部分失败时返回非零退出码，不把单栈成功当成双栈成功 |
