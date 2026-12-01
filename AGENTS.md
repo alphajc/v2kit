@@ -1,7 +1,9 @@
 # 固定执行路径
 
 - 本项目已经完成实机验证。不要重新研究 V2Ray/gRPC/TLS 或重新写安装脚本。
-- 新部署直接：`bash run.sh deploy --target USER@PUBLIC_IP`。
+- 首选：登录目标服务器后 `curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash`。脚本流式执行，不克隆仓库、不要求USER@PUBLIC_IP；自动识别公网IPv4。
+- `install.sh`由`scripts/build-installer.py`从已验证核心和验收函数生成，禁止单独修改造成漂移。
+- 原SSH部署保留作高级入口：`bash run.sh deploy --target USER@PUBLIC_IP`。
 - 已部署节点仅验证与重新出二维码：`bash run.sh export --target USER@PUBLIC_IP`。
 - 首次接管本次已有节点：deploy 加 `--adopt-existing`；已有匹配配置永不重置 UUID/serviceName。
 - 续期验证：`bash run.sh renew-test --target USER@PUBLIC_IP`。

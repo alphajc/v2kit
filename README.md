@@ -1,92 +1,90 @@
 # v2kit
 
-V2Ray 一键部署工具 · VMess + gRPC + TLS
+V2Ray 一键部署 · VMess + gRPC + 可信 TLS · 自动续期 · VMess 二维码
 
-一条命令完成官方核心安装、可信公网 IPv4 证书、systemd 自启与续期、真实代理验证和 VMess 二维码。重复运行保留原 UUID/serviceName，不重复研究、不重写脚本。
+## 一条命令
 
-## 使用
-
-依赖：本机 Python 3.10+、SSH、curl；服务器 Debian/Ubuntu **amd64**，SSH 用户具有免密 sudo。原流程实测 Debian 13。云防火墙需对公网放行 **TCP 80 和 443**；若用自定义代理端口，同样放行该端口。80 必须保留用于证书续期。
-
-### 一条命令：下载并直接执行
-
-在本机终端运行，先把 `USER@PUBLIC_IP` 换成实际 SSH 目标。命令自动拉取项目、安装依赖并部署，无需手动进入目录：
+**先登录目标服务器，再执行：**
 
 ```bash
-d="$(mktemp -d)" && git -c credential.helper= -c core.sshCommand='ssh -F /dev/null' clone --depth 1 git@github.com:alphajc/v2kit.git "$d/v2kit" && bash "$d/v2kit/run.sh" deploy --target USER@PUBLIC_IP --output "$PWD/v2kit-output"
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash
 ```
 
-仓库为私有仓库，本机需已有 GitHub SSH 访问授权。源码与依赖保存在临时目录；二维码、导入链接和验证报告写入运行命令时所在目录的 `v2kit-output/`，不随临时源码丢失。已有节点仅验证和重新生成二维码，将命令中的 `deploy` 换成 `export`，不修改服务器。
+已是 root 时，末尾用 `bash` 即可。仓库为公开仓库，无需 GitHub 令牌、Git 或 SSH 拉取权限。
 
-### 下载后长期复用
+- 安装入口直接经管道在 Bash 中执行，**不克隆仓库、不保存入口脚本，不需要远程登录参数**。
+- 自动识别当前服务器公网 IPv4，默认使用 TCP 443；自动安装官方核心、申请可信 IP 证书、设置自启和续期。
+- 安装后验证 TLS/h2 和真实 VMess gRPC 代理出口，再生成终端二维码与 PNG。
+- 软件、服务配置、证书及二维码需要保存在服务器磁盘；“内存执行”只指安装入口脚本不落盘，不是将整个服务部署在内存里。
+
+## 运行条件
+
+- Debian / Ubuntu **amd64**；原安装实测 Debian 13。
+- root 或具备 sudo 权限；服务器能访问 GitHub、Python 包源及 Let’s Encrypt。
+- 云防火墙对公网放行 **TCP 80、443**。80 必须保留用于证书自动续期。
+- 已有其他配置默认拒绝覆盖；重复执行本项目管理的节点保留原 UUID、serviceName 和证书。
+
+## 常用参数
+
+只验证已有服务并重新生成二维码，不重装或重启 V2Ray：
 
 ```bash
-git -c credential.helper= -c core.sshCommand='ssh -F /dev/null' clone git@github.com:alphajc/v2kit.git
-cd v2kit
-bash run.sh deploy --target USER@PUBLIC_IP
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --export
 ```
 
-以下命令在项目目录内执行。已有节点重新验证并出二维码（**不修改服务器**）：
+首次接管已部署的兼容节点，保留原凭据：
 
 ```bash
-bash run.sh export --target USER@PUBLIC_IP
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --adopt-existing
 ```
 
-首次接管此次已部署的兼容节点，显式加 `--adopt-existing`。无需接管也能直接 export。
+自动识别地址不符合实际入站 IP 时使用 `--ip 公网IPv4`；其他参数：`--port 8443`、`--output /绝对路径`、`--help`。自定义端口也需在云防火墙放行。
+
+## 结果
+
+默认保存到服务器 **`/var/lib/v2kit/output/`**，仅 root 可读：
+
+| 文件 | 用途 |
+|---|---|
+| `vmess-grpc-tls.png` | VMess 二维码，终端也直接显示 |
+| `vmess-grpc-tls.txt` | VMess 导入链接 |
+| `v2ray-client.json` | 客户端核心配置，SOCKS5 127.0.0.1:10808 |
+| `verification.json` | TLS、h2、代理出口与 HTTPS 验证结果 |
+
+**二维码、链接和客户端配置都是连接凭据，不要公开分享。** 生成前用与导入链接一致的参数验证真实连接，二维码生成后本地反解核对。
+
+服务器内的验收不能代替其他客户端网络的公网连通性验收；外部连接仍取决于云防火墙和客户端网络。
+
+## 服务与维护
+
+- 官方核心 **V2Ray 5.53.0**，校验官方发布 SHA256；证书工具 **Certbot 5.10.0**。
+- Let’s Encrypt 公网 IP 证书（`shortlived`，160 小时），无需域名，客户端保持 TLS 校验开启。
+- 独立非 root 服务，VMess AEAD（alterId=0）、gRPC、ALPN=h2；禁止代理访问私网和云 metadata。
+- 每六小时检查续期，成功后校验证书/配置并重启；不自动修改云防火墙或关闭既有 Web 服务。
+- 配置：`/etc/v2ray/config.json`；服务证书：`/etc/v2ray/tls/`；ACME 原证书：`/etc/letsencrypt/live/v2ray-ip/`。
 
 ```bash
-bash run.sh deploy --target USER@PUBLIC_IP --adopt-existing
-bash run.sh renew-test --target USER@PUBLIC_IP
+sudo systemctl status v2ray
+sudo systemctl list-timers v2ray-cert-renew.timer
+# 模拟续期会执行部署 hook 并重启服务，已有连接可能短暂中断。
+sudo /opt/v2ray-certbot/bin/certbot renew --dry-run --run-deploy-hooks --no-random-sleep-on-renew --cert-name v2ray-ip
 ```
 
-可选：`--identity ~/.ssh/KEY`、`--port 8443`、`--client-binary /path/to/v2ray`、`--output /absolute/path`。默认忽略 SSH 全局 Include；依赖特定配置时显式 `--ssh-config ~/.ssh/config`。禁止通过关闭主机密钥检查或复制私钥来绕过权限。
+排障：[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)；验收：[docs/VALIDATION.md](docs/VALIDATION.md)。
 
-## 产物
+## 开发
 
-一条命令下载执行时，以下文件位于当前目录的 `v2kit-output/`；在已下载项目内运行且未指定 `--output` 时，默认位于项目 `output/`。
-
-- `output/vmess-grpc-tls.png`：扫码导入，已本地反解匹配实际配置。
-- `output/vmess-grpc-tls.txt`：VMess 导入链接。
-- `output/v2ray-client.json`：核心配置，本机 SOCKS5 监听 127.0.0.1:10808。
-- `output/verification.json`：TLS/h2、出口 IP、HTTPS 与证书到期时间的验证结果。
-
-以上产物、缓存和虚拟环境均忽略入库。**二维码、链接和客户端配置都是连接凭据，不要公开分享。** 新部署不发送 UUID 到控制台，不上传 TLS 私钥。
-
-## 安装与验收流程
-
-1. 校验 SSH 目标与权限；使用已授权的本机密钥。已有非本项目配置默认拒绝覆盖。
-2. 安装锁定的官方 V2Ray **5.53.0**，验证发布文件 SHA256；Certbot **5.10.0** 安装到独立虚拟环境。版本与 SHA256 单一来源：`v2ray_grpc/releases.json`。
-3. 通过 HTTP-01 申请 Let’s Encrypt `shortlived` 公网 IP 证书；不需要域名，不使用自签证书。IP 证书有效期 160 小时。
-4. 生成 VMess AEAD（alterId=0）+ gRPC + TLS 配置；TLS ALPN=h2，独立非 root systemd 服务。代理出口禁止访问私网/云 metadata。
-5. 设置开机自启与每六小时续期检查；成功续期后复制证书并校验/重启服务。
-6. 本机验证证书链与 IP SAN、TLS 和 h2；通过真实 VMess/gRPC 客户端访问 ipify，出口必须等于目标公网 IP，再访问 HTTPS 返回 200。
-7. 用与验收一致的字段生成 VMess 链接、二维码，并本地反解确认一致。任何验证失败均不报告部署成功。
-
-服务文件：`/etc/v2ray/config.json`、`/etc/v2ray/tls/`、`/etc/systemd/system/v2ray.service`、`/etc/systemd/system/v2ray-cert-renew.{service,timer}`。Certbot 原证书：`/etc/letsencrypt/live/v2ray-ip/`。
-
-## GitHub 提交
-
-源码提交后运行：
+`install.sh` 是单文件发布入口，由 `scripts/build-installer.py` 从已验证的安装核心及验收函数生成，避免两套代码漂移。修改源文件后重新生成：
 
 ```bash
-bash scripts/publish.sh alphajc/v2kit
+python3 scripts/build-installer.py
+python3 -m pip install -r requirements-dev.txt
+python3 -m pytest -q
+bash -n install.sh run.sh v2ray_grpc/remote.sh
 ```
 
-已有仓库直接 SSH 推送；仅在有已授权 GitHub CLI 时自动创建私有仓库，否则给出空仓库创建入口。不会借用 CNB 等其他平台的凭据，不会强推或覆盖远端历史。
+保留原 Python/SSH 工具作为高级运维入口，主使用路径只需上方服务器本地命令。源码、依赖及测试可克隆用于开发，但部署不需要。
 
-## 边界与维护
+官方依据：[gRPC](https://www.v2fly.org/en_US/v5/config/stream/grpc.html) · [公网 IP 证书](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability/) · [Certbot 支持](https://letsencrypt.org/2026/03/11/shorter-certs-certbot) · [官方核心发布](https://github.com/v2fly/v2ray-core/releases/tag/v5.53.0)
 
-- 不自动修改云防火墙、SSH 设置或既有 Web 服务；80 被占用时停止，由管理员处理。
-- 本机自动下载支持 macOS arm64、Linux amd64；其他平台需提供可信核心。
-- 不实现卸载、自动升级或无提示重置用户；修改版本前更新官方 SHA256 并重新验收。
-- `renew-test` 进行真实 ACME staging 验证并运行部署 hook；会重启 V2Ray，已有连接可能短暂中断。
-- 测试：`python -m pip install -r requirements-dev.txt && python -m pytest -q`。CI 仅离线测试，不访问真实服务器。
-- 排障：[docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)；给 AI 的最短复用规则：[AGENTS.md](AGENTS.md)。
-
-官方依据：
-- https://www.v2fly.org/en_US/v5/config/stream/grpc.html
-- https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability/
-- https://letsencrypt.org/2026/03/11/shorter-certs-certbot
-- https://github.com/v2fly/v2ray-core/releases/tag/v5.53.0
-
-本项目仅用于你有权管理的服务器和网络连接，请遵守适用法律及平台条款。
+仅用于你有权管理的服务器与网络连接，请遵守适用法律和平台条款。

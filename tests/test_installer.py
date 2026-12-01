@@ -1,0 +1,37 @@
+import importlib.util
+import subprocess
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[1]
+spec=importlib.util.spec_from_file_location('build_installer', ROOT/'scripts/build-installer.py')
+builder=importlib.util.module_from_spec(spec);spec.loader.exec_module(builder)
+
+
+def test_generated_installer_has_no_drift():
+    assert (ROOT/'install.sh').read_text()==builder.render()
+
+
+def test_installer_pipe_help():
+    script=(ROOT/'install.sh').read_text()
+    p=subprocess.run(['bash','-s','--','--help'],input=script,text=True,capture_output=True,check=True)
+    assert 'run locally on the server' in p.stdout
+    assert 'USER@' not in p.stdout
+
+
+def test_installer_syntax_and_no_ssh_clone():
+    subprocess.run(['bash','-n',str(ROOT/'install.sh')],check=True)
+    text=(ROOT/'install.sh').read_text()
+    assert 'git clone' not in text and '--target' not in text
+    assert "curl --noproxy '*' -4fsS" in text
+    assert 'sudo ssh' not in text
+    assert 'bash -s -- "$1"' in text
+    assert "'allowInsecure': False" in text
+    assert '/var/lib/v2kit/output' in text
+    assert 'qr.print_ascii' in text
+    assert '--adopt-existing' in text
+
+
+def test_invalid_flag_stops_before_mutation():
+    script=(ROOT/'install.sh').read_text()
+    p=subprocess.run(['bash','-s','--','--target','u@host'],input=script,text=True,capture_output=True)
+    assert p.returncode==2 and 'Unknown option' in p.stderr
