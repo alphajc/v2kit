@@ -1,0 +1,12 @@
+# 固定执行路径
+
+- 本项目已经完成实机验证。不要重新研究 V2Ray/gRPC/TLS 或重新写安装脚本。
+- 新部署直接：`bash run.sh deploy --target USER@PUBLIC_IP`。
+- 已部署节点仅验证与重新出二维码：`bash run.sh export --target USER@PUBLIC_IP`。
+- 首次接管本次已有节点：deploy 加 `--adopt-existing`；已有匹配配置永不重置 UUID/serviceName。
+- 续期验证：`bash run.sh renew-test --target USER@PUBLIC_IP`。
+- SSH 默认使用 `-F /dev/null`，不加载无关 Include。仅在明确需要时使用 `--ssh-config`；权限拒绝时先请求授权，不绕过。
+- 失败按 docs/TROUBLESHOOTING.md 排查；禁止切换自签证书或 allowInsecure。
+- output/、.cache/、.venv/、任何 UUID 导入链接/二维码/私钥不入库。
+- GitHub 推送必须强制 credential.helper 为空，避免用户全局 CNB helper 将其他平台凭据发给 GitHub；优先 SSH。
+- 改代码后：`python -m pytest -q`、`bash -n run.sh v2ray_grpc/remote.sh`，再跑只读 export。

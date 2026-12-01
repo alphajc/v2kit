@@ -1,0 +1,14 @@
+{
+  "version": "5.53.0",
+  "certbot": "5.10.0",
+  "assets": {
+    "Linux-x86_64": {
+      "file": "v2ray-linux-64.zip",
+      "sha256": "6bbb8aee65a57d0b12599b4b7c842b3ad0daca4436e661d94015c447cb31b4fa"
+    },
+    "Darwin-arm64": {
+      "file": "v2ray-macos-arm64-v8a.zip",
+      "sha256": "75d0b4bf571b33aff8fb3eacb4a7ff16061a2d227503d75c5247852ef0958b15"
+    }
+  }
+}

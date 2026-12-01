@@ -1,0 +1,10 @@
+.venv/
+.cache/
+output/
+.runtime/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.pem
+*.key
+.env*
