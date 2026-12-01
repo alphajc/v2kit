@@ -40,7 +40,7 @@ def test_generated_python_heredocs_compile():
     import re
     script=(ROOT/'install.sh').read_text()
     count=0
-    for tag in ['PY','V2KIT_PLAN_PY','V2KIT_LOCAL_PY','V2KIT_CHECK_DEPS_PY','V2KIT_TUNE_PY']:
+    for tag in ['PY','V2KIT_PLAN_PY','V2KIT_LOCAL_PY','V2KIT_CHECK_DEPS_PY','V2KIT_TUNE_PY','V2KIT_KERNEL_PY']:
         pattern=r"<<'"+tag+r"'[^\n]*\n(.*?)\n"+tag+r"(?:\n|$)"
         for match in re.finditer(pattern,script,re.S):
             compile(match.group(1),'<generated-'+tag+'>','exec')

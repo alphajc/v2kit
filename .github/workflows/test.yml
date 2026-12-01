@@ -10,4 +10,4 @@ jobs:
           python-version: '3.13'
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m pytest -q
-      - run: bash -n install.sh run.sh scripts/publish.sh v2ray_grpc/remote.sh
+      - run: for script in install.sh run.sh scripts/publish.sh v2ray_grpc/remote.sh; do bash -n "$script"; done

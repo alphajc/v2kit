@@ -1,6 +1,6 @@
 # v2kit
 
-V2Ray 一键部署 · VMess + gRPC + 可信 TLS · 自动续期 · VMess 二维码
+V2Ray 一键部署 · VMess + gRPC + 可信 TLS · IPv4/IPv6 · XanMod LTS / BBRv3 · 自动续期 · 二维码
 
 ## 一条命令
 
@@ -14,14 +14,16 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 
 - 安装入口直接经管道在 Bash 中执行，**不克隆仓库、不保存入口脚本，不需要远程登录参数**。
 - 自动识别当前服务器公网 IPv4 / IPv6；新部署有双栈时，为两个 IP 一起申请可信证书并监听 TCP 443。IPv6-only 主机也可使用。
-- 默认启用当前内核支持的 **BBR + fq**，备份原网络参数并持久化；再安装官方核心、设置自启和续期。原有 IPv4 节点不会因新增 IPv6 地址而被自动重置或重签证书。
-- 如需保留现有网络参数，使用 `--no-tune-network`。内核不支持BBR或存在管理员参数冲突时停止，不悄悄跳过，可显式加该参数继续部署。
+- 默认准备 **XanMod LTS x64v1 优化内核**，官方列出 BBRv3 与 Cloudflare TCP 网络补丁；校验签名、包哈希、驱动及启动项，保留原内核，将 GRUB 默认项指向新内核。**不自动重启；安装完成不代表已经运行 BBRv3。**
+- 同时启用当前运行内核的 **BBR + fq**，备份原网络参数并持久化；再安装官方核心、设置自启和续期。原有 IPv4 节点不会因新增 IPv6 地址而被自动重置或重签证书。
+- `--no-optimized-kernel` 跳过优化内核，仍默认开启当前内核的 BBR；`--no-tune-network` 单独跳过参数修改。两者一起使用可保留现有内核与网络参数。兼容性、签名或管理员配置检查失败时停止，不静默降级。
 - 安装后验证 TLS/h2 和真实 VMess gRPC 代理出口，再生成终端二维码与 PNG。
 - 软件、服务配置、证书及二维码需要保存在服务器磁盘；“内存执行”只指安装入口脚本不落盘，不是将整个服务部署在内存里。
 
 ## 运行条件
 
-- Debian / Ubuntu **amd64**；原安装实测 Debian 13。
+- Debian / Ubuntu **amd64**。优化内核自动路径限定 Debian 12/13（bookworm/trixie）、Ubuntu 24.04/26.04（noble/resolute）以及已有 GRUB 的可启动主机。其他版本可加 `--no-optimized-kernel` 保留发行版内核。
+- 默认内核变更要求 Secure Boot 关闭、无待审核 DKMS/外部驱动、CPU 满足 x86-64-v1，并有足够磁盘空间。**手动重启前请准备系统盘快照与云救援/串口控制台**；镜像若要求专用云内核，应关闭该选项。
 - root 或具备 sudo 权限；服务器能访问 GitHub、Python 包源及 Let’s Encrypt。
 - 云防火墙对公网放行 **TCP 80、443**，双栈需同时允许 IPv4 与 IPv6 来源。证书包含的每个 IP 都需能被 ACME 访问，80 必须保留用于自动续期。
 - IPv6 需配置全球单播地址及可用默认路由；只有内网/链路本地 IPv6 不会被当成公网节点。
@@ -71,22 +73,35 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 
 ## 网络与内核
 
-普通安装现在**默认启用BBR + fq**，作用于整台主机；`--export`仍只导出验证，默认不修改网络。原值自动备份，可跳过或回滚：
+普通安装默认准备 **XanMod LTS x64v1 + BBR/fq**；内核需要手动重启后生效。默认不调整缓冲/backlog、不替换已有网卡队列。关闭选项只跳过本次操作，不卸载已经安装的内核，也不关闭已生效的 BBR。
+
 
 ```bash
-# 只读检查，不加载模块、不改参数。
+# 不安装优化内核，保留发行版内核；仍默认开启当前内核的 BBR。
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --no-optimized-kernel
+# 同时跳过内核和网络变更。
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --no-optimized-kernel --no-tune-network
+# 只读检查，不触发安装。
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --check-kernel
 curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --check-network
-# 保留现有网络参数，仅运行安装/验收（不会关闭已经开启的BBR）。
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --no-tune-network
-# 显式调优开关仍保留；安装模式下与默认行为一致。
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --tune-network
-# 恢复首次记录的原值，不重启服务。
+# 维护窗口手动重启后，核实运行内核、BBR/fq，再验收双栈代理。
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --verify-kernel
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --export
+```
+
+
+```bash
+# 为已管理节点重新验签并准备最新 LTS；不自动重启。
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --upgrade-kernel
+# 将下次启动指向记录的原内核，保留全部内核包；不自动重启。
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --rollback-kernel
+# 独立恢复首次记录的网络参数；不改变内核启动项。
 curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --rollback-network
 ```
 
-这些参数作用于整台主机，不只V2Ray；默认不调大缓冲/backlog、不换内核、不改既有网卡队列。原值自动备份，重复运行保留首次备份，已有管理员配置冲突时停止。新安装的监听socket继承BBR；已运行的服务不会自动重启，必要时在维护窗口手动重启使新监听生效。`default_qdisc`不会替换现有网卡qdisc，普通`bbr`名称也不能单独证明是BBRv3。
+`--export`、网络检查与网络回滚均不安装内核。内核检查、升级、验证、回退是独立动作；不能与导出或网络写动作混用。既有节点重复安装保留已验签的内核目标，安全更新通过 `--upgrade-kernel` 在维护窗口单独处理。普通 `bbr` 名称不能单独证明 BBRv3；版本依据来自官方内核包，性能收益需要实测。
 
-详见[网络调优与回滚](docs/NETWORK.md)和[专用内核选型](docs/KERNELS.md)。
+详见[优化内核与回退](docs/KERNELS.md)和[网络调优](docs/NETWORK.md)。
 
 ## 结果
 

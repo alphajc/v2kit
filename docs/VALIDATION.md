@@ -40,3 +40,11 @@ IPv6 / 双栈新增验收：
 - 安装默认BBR+fq；--no-tune-network跳过，--export默认不变，显式--tune-network可与--export组合；检查和回滚独立执行。
 - 72项离线测试通过，新增真实Bash参数解析测试验证默认、跳过、导出与动作冲突；原值备份/幂等/回滚保护不变。
 - 本次仅修改项目默认行为，没有对原GCP机器应用网络参数，也未重启现有服务。
+默认优化内核策略验收：
+
+- 普通安装默认准备XanMod LTS x64v1；--no-optimized-kernel跳过，--no-tune-network单独跳过网络参数；导出和独立检查/回滚不触发内核安装。新增--upgrade-kernel受控升级入口，普通重复安装不自动升级。
+- 120项离线测试通过，覆盖签名key指纹、索引SHA256/时效/代号、APT候选与模拟变更、Secure Boot/DKMS/空间/CPU/加密根盘保护、实际Bash参数、重启前后状态、升级失败和回退；所有生成Python编译与Bash脚本逐文件语法检查通过。
+- 使用实际安装器verified_repository读取官方HTTPS源，验证Release.gpg签名与Packages.gz哈希，确认LTS x64v1、匹配image/headers。官方内核image下载后按签名索引SHA256校验，读取配置确认BBR内置、默认bbr及fq支持。
+- 对现有Ubuntu26.04主机运行只读preflight：GRUB、原generic内核/启动文件、CPU、Secure Boot、磁盘空间与根盘/网卡驱动检查通过。没有添加APT源、安装内核或重启。
+- 新生成入口--export在现有主机通过IPv4/IPv6的TLS1.3/h2、真实VMess出口与HTTPS200/TLS_VERIFY=0；服务及续期timer active，运行内核仍为7.0.0-30-generic，网络仍bbr/fq，没有创建kernel-state.json。
+- XanMod的实际APT安装、initramfs生成、切换内核后的启动与外部连接尚未实机执行；不存在BBRv3性能提升实测。离线模拟及厂商补丁声明不能代替这些验收。

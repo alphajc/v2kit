@@ -11,10 +11,10 @@
 curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --check-network
 ```
 
-普通安装默认应用同样的保守调优；`--tune-network`仍作为显式开关保留，适合与`--export`组合要求调优再验收：
+普通安装默认应用同样的保守调优；`--tune-network`仍作为显式开关保留，普通安装仍会准备优化内核；若只调参数可与`--export`组合要求调优再验收：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --tune-network
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --export --tune-network
 ```
 
 跳过网络参数修改但继续安装：
@@ -23,16 +23,16 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --no-tune-network
 ```
 
-`--no-tune-network`不是禁用BBR，恢复原参数需执行下方回滚命令。检查和回滚命令不会继续安装；冲突的网络动作参数会直接报错。
+`--no-tune-network`不跳过优化内核，也不是禁用BBR，恢复原参数需执行下方回滚命令。检查和回滚命令不会继续安装；冲突的网络动作参数会直接报错。
 
-**这会改变整台主机的TCP默认行为，而不只V2Ray。** 使用正在运行的发行版内核自带BBR模块；不可用时停止，不自动安装其他内核。只改变两个参数：
+**这会改变整台主机的TCP默认行为，而不只V2Ray。** 参数调优只使用正在运行的内核提供的BBR；不可用时停止。普通安装另有默认优化内核准备阶段，安装不等于已经运行，详见[优化内核](KERNELS.md)。只改变两个参数：
 
 | 参数 | 目标值 | 作用与边界 |
 |---|---|---|
 | `net.ipv4.tcp_congestion_control` | `bbr` | 新TCP socket的默认拥塞控制；已存在连接/监听socket可能保留原算法。也作用于IPv6 TCP，不存在对应的tcp_ipv6_bbr开关。 |
 | `net.core.default_qdisc` | `fq` | 设置默认排队策略；**不会自动替换已存在网卡的队列**，多队列网卡根仍可能是mq。 |
 
-持久化文件：`/etc/sysctl.d/99-v2kit-network.conf`；首次原值备份：`/var/lib/v2kit/network-backup.json`。重复执行保留原备份；遇到已有管理员冲突配置停止。不会运行全局`sysctl --system`，不会改SSH、路由、防火墙、IPv6开关、网卡根队列或安装内核。
+持久化文件：`/etc/sysctl.d/99-v2kit-network.conf`；首次原值备份：`/var/lib/v2kit/network-backup.json`。重复执行保留原备份；遇到已有管理员冲突配置停止。独立调优不会运行全局`sysctl --system`，不会改SSH、路由、防火墙、IPv6开关、网卡根队列或安装内核。需要同时跳过普通安装的内核变更，加`--no-optimized-kernel`。
 
 回滚：
 
