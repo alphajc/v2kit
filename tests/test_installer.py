@@ -35,3 +35,14 @@ def test_invalid_flag_stops_before_mutation():
     script=(ROOT/'install.sh').read_text()
     p=subprocess.run(['bash','-s','--','--target','u@host'],input=script,text=True,capture_output=True)
     assert p.returncode==2 and 'Unknown option' in p.stderr
+
+def test_generated_python_heredocs_compile():
+    import re
+    script=(ROOT/'install.sh').read_text()
+    count=0
+    for tag in ['PY','V2KIT_PLAN_PY','V2KIT_LOCAL_PY','V2KIT_CHECK_DEPS_PY']:
+        pattern=r"<<'"+tag+r"'[^\n]*\n(.*?)\n"+tag+r"(?:\n|$)"
+        for match in re.finditer(pattern,script,re.S):
+            compile(match.group(1),'<generated-'+tag+'>','exec')
+            count+=1
+    assert count>=7

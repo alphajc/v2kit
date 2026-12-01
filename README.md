@@ -13,7 +13,8 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 已是 root 时，末尾用 `bash` 即可。仓库为公开仓库，无需 GitHub 令牌、Git 或 SSH 拉取权限。
 
 - 安装入口直接经管道在 Bash 中执行，**不克隆仓库、不保存入口脚本，不需要远程登录参数**。
-- 自动识别当前服务器公网 IPv4，默认使用 TCP 443；自动安装官方核心、申请可信 IP 证书、设置自启和续期。
+- 自动识别当前服务器公网 IPv4 / IPv6；新部署有双栈时，为两个 IP 一起申请可信证书并监听 TCP 443。IPv6-only 主机也可使用。
+- 自动安装官方核心、设置自启和续期；原有 IPv4 节点不会因新增 IPv6 地址而被自动重置或重签证书。
 - 安装后验证 TLS/h2 和真实 VMess gRPC 代理出口，再生成终端二维码与 PNG。
 - 软件、服务配置、证书及二维码需要保存在服务器磁盘；“内存执行”只指安装入口脚本不落盘，不是将整个服务部署在内存里。
 
@@ -21,7 +22,8 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 
 - Debian / Ubuntu **amd64**；原安装实测 Debian 13。
 - root 或具备 sudo 权限；服务器能访问 GitHub、Python 包源及 Let’s Encrypt。
-- 云防火墙对公网放行 **TCP 80、443**。80 必须保留用于证书自动续期。
+- 云防火墙对公网放行 **TCP 80、443**，双栈需同时允许 IPv4 与 IPv6 来源。证书包含的每个 IP 都需能被 ACME 访问，80 必须保留用于自动续期。
+- IPv6 需配置全球单播地址及可用默认路由；只有内网/链路本地 IPv6 不会被当成公网节点。
 - 已有其他配置默认拒绝覆盖；重复执行本项目管理的节点保留原 UUID、serviceName 和证书。
 
 ## 常用参数
@@ -38,7 +40,27 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --adopt-existing
 ```
 
-自动识别地址不符合实际入站 IP 时使用 `--ip 公网IPv4`；其他参数：`--port 8443`、`--output /绝对路径`、`--help`。自定义端口也需在云防火墙放行。
+### IPv6 与双栈
+
+默认新部署自动探测两类地址；优先输出 IPv4 二维码，IPv6 二维码另存到 `output/ipv6/`。仅有 IPv6 时直接以 IPv6 为主地址。
+
+优先 IPv6（必须有真实公网 IPv6，且现有节点证书已包含该地址）：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --ipv6
+```
+
+只配置 IPv4，例如暂未放行 IPv6 防火墙：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --ipv4-only
+```
+
+自动识别地址不符合实际入站 IP 时，用 `--ip 公网IPv4或IPv6` 指定主地址；可用 `--add-ip 另一公网IP` 为新安装添加第二个证书地址。IPv6 参数、VMess 地址与 TLS SAN 使用完整地址，不加 URL 方括号；SSH 高级入口接受带或不带方括号的 IPv6 目标。
+
+已有节点仅导出原证书覆盖的地址，不会自动重签；若显式请求未覆盖的地址会停止，避免静默改变服务。双栈主机的每个入口和对应地址族的出口分别验收。IPv6 出口会访问只提供 IPv6 的验证端点，不误用 IPv4 出口判断 IPv6 不可用。
+
+其他参数：`--port 8443`、`--output /绝对路径`、`--help`。自定义端口也需在云防火墙放行。
 
 ## 结果
 
@@ -49,7 +71,9 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 | `vmess-grpc-tls.png` | VMess 二维码，终端也直接显示 |
 | `vmess-grpc-tls.txt` | VMess 导入链接 |
 | `v2ray-client.json` | 客户端核心配置，SOCKS5 127.0.0.1:10808 |
-| `verification.json` | TLS、h2、代理出口与 HTTPS 验证结果 |
+| `verification.json` | 主地址的 TLS、h2、对应地址族出口与 HTTPS 验证结果 |
+| `ipv6/` 或 `ipv4/` | 第二地址的独立二维码、链接、配置与验收结果（双栈时） |
+| `endpoints.json` | 每个入口的独立验收状态；部分失败时返回非零退出码，不把单栈成功当成双栈成功 |
 
 **二维码、链接和客户端配置都是连接凭据，不要公开分享。** 生成前用与导入链接一致的参数验证真实连接，二维码生成后本地反解核对。
 

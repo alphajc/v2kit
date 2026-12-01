@@ -17,4 +17,13 @@
 - 原V2Ray服务配置及UUID/serviceName未改；测试使用`--export`，新增二维码运行依赖保存在`/opt/v2kit-qr/`。
 - 24项离线测试覆盖生成入口不漂移、管道执行help、错误参数拒绝与原安全检查；匿名读取公开仓库README返回HTTP200。
 
+IPv6 / 双栈新增验收：
+
+- 在 Ubuntu 26.04 amd64 新主机使用生成入口完成全新双栈安装；公网 IPv4 与 IPv6 在同一可信证书中均有 IP SAN，非 root 服务以 IPv6 通配地址监听，真实 IPv4/IPv6 均可连接。
+- 两个地址分别在服务器内及外部 macOS 官方客户端完成 TLS1.3、ALPN h2、真实 VMess gRPC 出口与 HTTPS200 验证，QR反解匹配对应地址。
+- 双地址 ACME staging 续期及部署 hook 演练成功，服务重启后外部双栈代理复验通过。
+- 43项离线测试通过，覆盖IPv6 SSH/链接规范化、IPv6-only/双栈选择、证书SAN筛选、旧IPv4节点不静默重签、生成入口不漂移、全部嵌入Python编译。
+- 新安装实测修复了Ubuntu os-release的VERSION覆盖核心下载版本变量问题，新增回归测试。
+- 每个地址独立验收；任一失败生成endpoints.json并以非零退出码标记部分失败，其他已通过链路仍可用。
+
 验收记录不保存 UUID、VMess 链接、二维码或 TLS 私钥。

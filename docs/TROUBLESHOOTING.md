@@ -12,6 +12,8 @@
 | 已有非本项目配置 | 默认拒绝覆盖；确认配置一致后使用 --adopt-existing。 |
 | 非 Debian/Ubuntu amd64 服务器 | 当前未验证，脚本停止；不要盲目套用安装。 |
 | 本机核心平台未支持 | 使用 --client-binary 指定可信 V2Ray 5.53.0。 |
+| 双栈只有一条链路成功 | 查看output/endpoints.json；确认对应地址族的云防火墙允许80/443、默认路由与公网IP。只出站IPv6不代表入站已开放。不要关闭TLS校验。 |
+| 现有证书不含IPv6 | 不自动重签或覆盖；默认只导出已覆盖地址。明确迁移计划后另行扩展证书，保留原UUID/serviceName。 |
 | TLS 验证失败 | 检查证书 SAN、有效期、系统时钟和服务证书路径；禁止关闭校验。 |
 | 续期测试看似停住 | certbot renew 默认会随机等待，本工具通过 --no-random-sleep-on-renew 禁用等待。 |
 

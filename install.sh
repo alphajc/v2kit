@@ -5,19 +5,25 @@ set -euo pipefail
 umask 077
 MODE=install
 IP=""
+IPV6=false
+IPV4_ONLY=false
+ADDITIONAL=""
 PORT=443
 ADOPT=false
 OUTPUT=/var/lib/v2kit/output
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --ip) [ "$#" -ge 2 ] || exit 2; IP=$2; shift 2;;
+    --ipv6) IPV6=true; shift;;
+    --ipv4-only) IPV4_ONLY=true; shift;;
+    --add-ip) [ "$#" -ge 2 ] || exit 2; ADDITIONAL="${ADDITIONAL:+$ADDITIONAL,}$2"; shift 2;;
     --port) [ "$#" -ge 2 ] || exit 2; PORT=$2; shift 2;;
     --output) [ "$#" -ge 2 ] || exit 2; OUTPUT=$2; shift 2;;
     --adopt-existing) ADOPT=true; shift;;
     --export) MODE=export; shift;;
     --help|-h)
       printf '%s
-' 'v2kit: run locally on the server as root.' 'Options: --ip PUBLIC_IPV4 --port 443 --export --adopt-existing --output /var/lib/v2kit/output'
+' 'v2kit: run locally on the server as root.' 'Options: --ip PUBLIC_IP --ipv6 --ipv4-only --add-ip PUBLIC_IP --port 443 --export --adopt-existing --output /var/lib/v2kit/output'
       exit 0;;
     *) printf 'Unknown option: %s
 ' "$1" >&2; exit 2;;
@@ -32,30 +38,78 @@ if ! command -v python3 >/dev/null || ! command -v curl >/dev/null; then
   apt-get update -qq
   apt-get install -y -qq python3 curl ca-certificates
 fi
+IP4=""
+IP6=""
 if [ -z "$IP" ]; then
-  IP=$(curl --noproxy '*' -4fsS --retry 2 --max-time 15 https://api.ipify.org)
+  IP4=$(curl --noproxy '*' -4fsS --max-time 10 https://api.ipify.org 2>/dev/null || true)
+  if [ "$IPV4_ONLY" != true ]; then
+    IP6=$(curl --noproxy '*' -6fsS --max-time 10 https://api6.ipify.org 2>/dev/null || true)
+  fi
 fi
-python3 - "$IP" "$PORT" "$OUTPUT" <<'V2KIT_VALIDATE_PY'
-import ipaddress,sys,pathlib
-ip=ipaddress.IPv4Address(sys.argv[1])
-assert ip.is_global and not ip.is_multicast, 'A public IPv4 address is required'
-assert sys.argv[2].isdigit() and 1<=int(sys.argv[2])<=65535 and int(sys.argv[2]) not in (22,80), 'Invalid proxy TCP port'
-assert pathlib.Path(sys.argv[3]).is_absolute(), 'Output path must be absolute'
-V2KIT_VALIDATE_PY
-printf 'v2kit: local server %s:%s; TCP 80 must remain publicly reachable for TLS renewal.
-' "$IP" "$PORT"
+plan=$(python3 - "$IP4" "$IP6" "$IP" "$IPV6" "$IPV4_ONLY" "$ADDITIONAL" "$PORT" "$OUTPUT" <<'V2KIT_PLAN_PY'
+import ipaddress,sys,ssl
+from pathlib import Path
+def public_ip(value):
+    address = ipaddress.ip_address(value.strip().removeprefix('[').removesuffix(']'))
+    if '%' in str(address) or not address.is_global or address.is_multicast or getattr(address, 'ipv4_mapped', None):
+        raise ValueError('A public IPv4 or IPv6 address is required')
+    return str(address)
+
+def certificate_addresses(path):
+    cert = ssl._ssl._test_decode_cert(str(path))
+    return [public_ip(value) for kind, value in cert.get('subjectAltName', []) if kind == 'IP Address']
+
+def choose_addresses(detected, explicit='', prefer_ipv6=False, ipv4_only=False, additional=(), covered=None):
+    addresses = [public_ip(value) for value in detected if value]
+    if explicit:
+        addresses = [public_ip(explicit)]
+    addresses += [public_ip(value) for value in additional if value]
+    addresses = list(dict.fromkeys(addresses))
+    if ipv4_only:
+        if explicit and ipaddress.ip_address(public_ip(explicit)).version != 4:
+            raise ValueError('--ipv4-only conflicts with an IPv6 --ip')
+        addresses = [a for a in addresses if ipaddress.ip_address(a).version == 4]
+    if covered is not None:
+        known = {public_ip(a) for a in covered}
+        if any(public_ip(a) not in known for a in ([explicit] if explicit else []) + list(additional)):
+            raise ValueError('Existing certificate does not cover the requested address; no service or certificate changed')
+        addresses = [a for a in addresses if a in known]
+    if explicit and not prefer_ipv6:
+        primary = public_ip(explicit)
+    elif prefer_ipv6:
+        primary = next((a for a in addresses if ipaddress.ip_address(a).version == 6), None)
+        if primary is None:
+            raise ValueError('No verified public IPv6 endpoint is available or covered by the existing certificate')
+    else:
+        primary = next((a for a in addresses if ipaddress.ip_address(a).version == 4), addresses[0] if addresses else None)
+    if primary is None:
+        raise ValueError('No public IP detected; use --ip to set the server public IPv4/IPv6 explicitly')
+    return [primary] + [a for a in addresses if a != primary]
+assert sys.argv[7].isdigit() and 1<=int(sys.argv[7])<=65535 and int(sys.argv[7]) not in (22,80), 'Invalid proxy TCP port'
+assert Path(sys.argv[8]).is_absolute(), 'Output path must be absolute'
+covered=certificate_addresses('/etc/v2ray/tls/fullchain.pem') if Path('/etc/v2ray/config.json').exists() else None
+endpoints=choose_addresses(sys.argv[1:3],sys.argv[3],sys.argv[4]=='true',sys.argv[5]=='true',sys.argv[6].split(',') if sys.argv[6] else [],covered)
+print(endpoints[0]);print(','.join(endpoints))
+V2KIT_PLAN_PY
+)
+readarray -t plan_lines <<< "$plan"
+IP=${plan_lines[0]}
+IPS=${plan_lines[1]}
+printf 'v2kit: local server IPs=%s port=%s; public TCP 80 required for every certificate IP.
+' "$IPS" "$PORT"
 run_core() {
-  bash -s -- "$1" "$IP" "$PORT" "$ADOPT" '5.53.0' '6bbb8aee65a57d0b12599b4b7c842b3ad0daca4436e661d94015c447cb31b4fa' '5.10.0' <<'V2KIT_CORE_BASH'
+  bash -s -- "$1" "$IP" "$PORT" "$ADOPT" '5.53.0' '6bbb8aee65a57d0b12599b4b7c842b3ad0daca4436e661d94015c447cb31b4fa' '5.10.0' "$IPS" <<'V2KIT_CORE_BASH'
 #!/bin/bash
 set -euo pipefail
 MODE=$1
 IP=$2
 PORT=$3
 ADOPT=$4
-VERSION=$5
+V2RAY_VERSION=$5
 DIGEST=$6
 CERTBOT_VERSION=$7
-export IP PORT
+IPS=${8:-$IP}
+export IP IPS PORT
 CONFIG=/etc/v2ray/config.json
 MARKER=/etc/v2ray/.grpc-tls-managed
 CERT=/etc/letsencrypt/live/v2ray-ip
@@ -76,7 +130,10 @@ assert certs[0]['certificateFile']=='/etc/v2ray/tls/fullchain.pem'
 assert certs[0]['keyFile']=='/etc/v2ray/tls/privkey.pem'
 print('Existing VMess gRPC TLS configuration is compatible; credentials preserved')
 PY
-  openssl x509 -in /etc/v2ray/tls/fullchain.pem -noout -checkip "$IP"
+  IFS=, read -r -a cert_ips <<< "$IPS"
+  for endpoint in "${cert_ips[@]}"; do
+    openssl x509 -in /etc/v2ray/tls/fullchain.pem -noout -checkip "$endpoint"
+  done
   /usr/local/bin/v2ray test -c "$CONFIG"
 }
 
@@ -128,7 +185,7 @@ fi
 
 # Refuse to replace an unrelated installation or existing certificate lineage.
 if [ -x /usr/local/bin/v2ray ]; then
-  /usr/local/bin/v2ray version | head -n 1 | grep -F "V2Ray $VERSION " >/dev/null || { echo 'Existing V2Ray version differs; refusing replacement.' >&2; exit 1; }
+  /usr/local/bin/v2ray version | head -n 1 | grep -F "V2Ray $V2RAY_VERSION " >/dev/null || { echo 'Existing V2Ray version differs; refusing replacement.' >&2; exit 1; }
 fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -137,7 +194,7 @@ if [ ! -x /opt/v2ray-certbot/bin/python ]; then python3 -m venv /opt/v2ray-certb
 /opt/v2ray-certbot/bin/python -m pip -q install "certbot==$CERTBOT_VERSION"
 if [ ! -x /usr/local/bin/v2ray ]; then
   work=$(mktemp -d /tmp/v2ray-install.XXXXXX)
-  curl -fL --retry 3 --max-time 180 -o "$work/v2ray.zip" "https://github.com/v2fly/v2ray-core/releases/download/v$VERSION/v2ray-linux-64.zip"
+  curl -fL --retry 3 --max-time 180 -o "$work/v2ray.zip" "https://github.com/v2fly/v2ray-core/releases/download/v$V2RAY_VERSION/v2ray-linux-64.zip"
   echo "$DIGEST  $work/v2ray.zip" | sha256sum -c -
   python3 - "$work/v2ray.zip" <<'PY'
 import sys,zipfile,pathlib,os
@@ -147,16 +204,27 @@ PY
 fi
 if ! id v2ray >/dev/null 2>&1; then useradd --system --user-group --no-create-home --shell /usr/sbin/nologin v2ray; fi
 install -d -o root -g v2ray -m 750 /etc/v2ray /etc/v2ray/tls
-# Port 80 must be publicly reachable; never fall back to self-signed certificates.
-if [ -e "$CERT/fullchain.pem" ]; then
-  openssl x509 -in "$CERT/fullchain.pem" -noout -checkip "$IP" || { echo "Existing certificate lineage is for another IP; refusing replacement." >&2; exit 1; }
-fi
-/opt/v2ray-certbot/bin/certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --standalone --preferred-profile shortlived --ip-address "$IP" --cert-name v2ray-ip
+# Every requested IP needs public TCP 80 for ACME and renewal.
+IFS=, read -r -a cert_ips <<< "$IPS"
+cert_args=()
+for endpoint in "${cert_ips[@]}"; do
+  if [ -e "$CERT/fullchain.pem" ]; then
+    openssl x509 -in "$CERT/fullchain.pem" -noout -checkip "$endpoint" || { echo "Existing certificate does not cover requested IP; refusing unconfirmed replacement." >&2; exit 1; }
+  fi
+  cert_args+=(--ip-address "$endpoint")
+done
+/opt/v2ray-certbot/bin/certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --standalone --preferred-profile shortlived "${cert_args[@]}" --cert-name v2ray-ip
 install -o root -g v2ray -m 640 "$CERT/fullchain.pem" /etc/v2ray/tls/fullchain.pem
 install -o root -g v2ray -m 640 "$CERT/privkey.pem" /etc/v2ray/tls/privkey.pem
 python3 - <<'PY'
-import json,uuid,secrets,pathlib,os,grp
-c={'log':{'access':'none','loglevel':'warning'},'inbounds':[{'tag':'vmess-grpc-tls','listen':'0.0.0.0','port':int(os.environ['PORT']),'protocol':'vmess','settings':{'clients':[{'id':str(uuid.uuid4()),'alterId':0}]},'streamSettings':{'network':'grpc','security':'tls','tlsSettings':{'minVersion':'1.2','alpn':['h2'],'certificates':[{'certificateFile':'/etc/v2ray/tls/fullchain.pem','keyFile':'/etc/v2ray/tls/privkey.pem'}]},'grpcSettings':{'serviceName':'v2ray_'+secrets.token_hex(12)}}}], 'outbounds':[{'tag':'direct','protocol':'freedom','settings':{}},{'tag':'blocked','protocol':'blackhole','settings':{}}], 'routing':{'domainStrategy':'IPOnDemand','rules':[{'type':'field','domain':['full:localhost','full:metadata.google.internal'],'outboundTag':'blocked'},{'type':'field','ip':['0.0.0.0/8','10.0.0.0/8','127.0.0.0/8','169.254.0.0/16','172.16.0.0/12','192.168.0.0/16','224.0.0.0/4','::1/128','fc00::/7','fe80::/10','ff00::/8'],'outboundTag':'blocked'}]}}
+import json,uuid,secrets,pathlib,os,grp,socket
+# Use the IPv6 wildcard with an explicitly checked dual-stack socket when available.
+try:
+ s=socket.socket(socket.AF_INET6,socket.SOCK_STREAM);s.setsockopt(socket.IPPROTO_IPV6,socket.IPV6_V6ONLY,0);s.bind(('::',0));s.close();listen='::'
+except OSError:
+ if ':' in os.environ['IPS']:raise RuntimeError('IPv6 endpoint requested but IPv6 sockets are unavailable')
+ listen='0.0.0.0'
+c={'log':{'access':'none','loglevel':'warning'},'inbounds':[{'tag':'vmess-grpc-tls','listen':listen,'port':int(os.environ['PORT']),'protocol':'vmess','settings':{'clients':[{'id':str(uuid.uuid4()),'alterId':0}]},'streamSettings':{'network':'grpc','security':'tls','tlsSettings':{'minVersion':'1.2','alpn':['h2'],'certificates':[{'certificateFile':'/etc/v2ray/tls/fullchain.pem','keyFile':'/etc/v2ray/tls/privkey.pem'}]},'grpcSettings':{'serviceName':'v2ray_'+secrets.token_hex(12)}}}], 'outbounds':[{'tag':'direct','protocol':'freedom','settings':{}},{'tag':'blocked','protocol':'blackhole','settings':{}}], 'routing':{'domainStrategy':'IPOnDemand','rules':[{'type':'field','domain':['full:localhost','full:metadata.google.internal'],'outboundTag':'blocked'},{'type':'field','ip':['0.0.0.0/8','10.0.0.0/8','127.0.0.0/8','169.254.0.0/16','172.16.0.0/12','192.168.0.0/16','224.0.0.0/4','::1/128','fc00::/7','fe80::/10','ff00::/8'],'outboundTag':'blocked'}]}}
 p=pathlib.Path('/etc/v2ray/config.json');p.write_text(json.dumps(c,indent=2)+'\n');os.chmod(p,0o640);os.chown(p,0,grp.getgrnam('v2ray').gr_gid)
 print('VMess AEAD / gRPC / TLS configuration created; credentials not logged')
 PY
@@ -231,9 +299,9 @@ fi
 import importlib.metadata as m
 assert m.version('qrcode')=='8.2' and m.version('pillow')=='13.0.0' and m.version('zxing-cpp')=='3.2.0.post1'
 V2KIT_CHECK_DEPS_PY
-export V2KIT_IP="$IP" V2KIT_PORT="$PORT" V2KIT_OUTPUT="$OUTPUT"
+export V2KIT_IP="$IP" V2KIT_IPS="$IPS" V2KIT_PORT="$PORT" V2KIT_OUTPUT="$OUTPUT"
 /opt/v2kit-qr/bin/python - <<'V2KIT_LOCAL_PY'
-import base64,json,os,socket,ssl,subprocess,tempfile,time,uuid
+import base64,ipaddress,json,os,socket,ssl,subprocess,tempfile,time,uuid
 from pathlib import Path
 def secure_write(path, content):
     path = Path(path)
@@ -294,8 +362,10 @@ def verify_connection(connection, binary, output):
             else:
                 raise RuntimeError('SOCKS test listener did not start')
             curl = ['curl', '--noproxy', '', '--fail', '--silent', '--show-error', '--max-time', '30', '--socks5-hostname', f'127.0.0.1:{port}']
-            egress = subprocess.run(curl + ['https://api.ipify.org'], check=True, capture_output=True, text=True).stdout.strip()
-            if egress != connection['server']:
+            family = ipaddress.ip_address(connection['server']).version
+            endpoint = 'https://api6.ipify.org' if family == 6 else 'https://api.ipify.org'
+            egress = subprocess.run(curl + [endpoint], check=True, capture_output=True, text=True).stdout.strip()
+            if ipaddress.ip_address(egress) != ipaddress.ip_address(connection['server']):
                 raise RuntimeError(f'Proxy egress IP mismatch: {egress}')
             https = subprocess.run(curl + ['-o', os.devnull, '-w', 'HTTP=%{http_code} TLS_VERIFY=%{ssl_verify_result}', 'https://example.com'], check=True, capture_output=True, text=True).stdout
             if https != 'HTTP=200 TLS_VERIFY=0':
@@ -343,17 +413,32 @@ output=Path(os.environ['V2KIT_OUTPUT'])
 assert not output.is_symlink(), 'Refusing symlink output directory'
 output.mkdir(mode=0o700,parents=True,exist_ok=True)
 output.chmod(0o700)
-imported=connection_from_link(share_link(build_share(connection)))
-# Local verification does not imply remote-cloud-firewall reachability.
-# The public IP TLS endpoint is also checked; first successful issuance validated port 80.
-verify_connection(imported,Path('/usr/local/bin/v2ray'),output)
-generate_files(connection,output)
-# Include a terminal QR for the logged-in administrator; it contains credentials.
+# Verify each family separately. One broken endpoint must not hide another working endpoint.
+results=[]
+verified=[]
+for endpoint in os.environ['V2KIT_IPS'].split(','):
+ current=dict(connection,server=endpoint)
+ current_output=output if endpoint==connection['server'] else output/('ipv6' if ipaddress.ip_address(endpoint).version==6 else 'ipv4')
+ current_output.mkdir(mode=0o700,exist_ok=True);current_output.chmod(0o700)
+ try:
+  verify_connection(connection_from_link(share_link(build_share(current))),Path('/usr/local/bin/v2ray'),current_output)
+  generate_files(current,current_output)
+  verified.append(current)
+  results.append({'address':endpoint,'family':ipaddress.ip_address(endpoint).version,'status':'verified','output':str(current_output)})
+ except (OSError,RuntimeError,subprocess.SubprocessError) as exc:
+  results.append({'address':endpoint,'family':ipaddress.ip_address(endpoint).version,'status':'failed','error':str(exc)})
+  print('ENDPOINT_FAILED:',endpoint,type(exc).__name__,str(exc))
+secure_write(output/'endpoints.json',json.dumps(results,indent=2)+'\n')
+# Only display credentials for endpoints that passed actual TLS and VMess proxy tests.
 import qrcode
-qr=qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M,border=2)
-qr.add_data(share_link(build_share(connection)));qr.make(fit=True)
-print('VMess QR (private credential, do not share publicly):')
-qr.print_ascii(invert=True)
-print('Saved QR image, VMess link, client JSON and verification:',output)
-print('Done. TLS verification remains enabled; keep TCP 80 open for renewal.')
+for current in verified:
+ qr=qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M,border=2)
+ qr.add_data(share_link(build_share(current)));qr.make(fit=True)
+ print('VMess QR for',current['server'],'(private credential, do not share publicly):')
+ qr.print_ascii(invert=True)
+print('Saved verified QR files and per-endpoint results:',output)
+if any(r['status']=='failed' for r in results):
+ print('PARTIAL_OR_FAILED: inspect endpoints.json and public TCP 443/firewall for failed endpoints. Other verified endpoints remain usable.')
+ raise SystemExit(2)
+print('Done. All detected endpoints verified; keep TCP 80 open for renewal.')
 V2KIT_LOCAL_PY

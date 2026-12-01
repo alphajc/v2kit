@@ -4,10 +4,11 @@ MODE=$1
 IP=$2
 PORT=$3
 ADOPT=$4
-VERSION=$5
+V2RAY_VERSION=$5
 DIGEST=$6
 CERTBOT_VERSION=$7
-export IP PORT
+IPS=${8:-$IP}
+export IP IPS PORT
 CONFIG=/etc/v2ray/config.json
 MARKER=/etc/v2ray/.grpc-tls-managed
 CERT=/etc/letsencrypt/live/v2ray-ip
@@ -28,7 +29,10 @@ assert certs[0]['certificateFile']=='/etc/v2ray/tls/fullchain.pem'
 assert certs[0]['keyFile']=='/etc/v2ray/tls/privkey.pem'
 print('Existing VMess gRPC TLS configuration is compatible; credentials preserved')
 PY
-  openssl x509 -in /etc/v2ray/tls/fullchain.pem -noout -checkip "$IP"
+  IFS=, read -r -a cert_ips <<< "$IPS"
+  for endpoint in "${cert_ips[@]}"; do
+    openssl x509 -in /etc/v2ray/tls/fullchain.pem -noout -checkip "$endpoint"
+  done
   /usr/local/bin/v2ray test -c "$CONFIG"
 }
 
@@ -80,7 +84,7 @@ fi
 
 # Refuse to replace an unrelated installation or existing certificate lineage.
 if [ -x /usr/local/bin/v2ray ]; then
-  /usr/local/bin/v2ray version | head -n 1 | grep -F "V2Ray $VERSION " >/dev/null || { echo 'Existing V2Ray version differs; refusing replacement.' >&2; exit 1; }
+  /usr/local/bin/v2ray version | head -n 1 | grep -F "V2Ray $V2RAY_VERSION " >/dev/null || { echo 'Existing V2Ray version differs; refusing replacement.' >&2; exit 1; }
 fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
@@ -89,7 +93,7 @@ if [ ! -x /opt/v2ray-certbot/bin/python ]; then python3 -m venv /opt/v2ray-certb
 /opt/v2ray-certbot/bin/python -m pip -q install "certbot==$CERTBOT_VERSION"
 if [ ! -x /usr/local/bin/v2ray ]; then
   work=$(mktemp -d /tmp/v2ray-install.XXXXXX)
-  curl -fL --retry 3 --max-time 180 -o "$work/v2ray.zip" "https://github.com/v2fly/v2ray-core/releases/download/v$VERSION/v2ray-linux-64.zip"
+  curl -fL --retry 3 --max-time 180 -o "$work/v2ray.zip" "https://github.com/v2fly/v2ray-core/releases/download/v$V2RAY_VERSION/v2ray-linux-64.zip"
   echo "$DIGEST  $work/v2ray.zip" | sha256sum -c -
   python3 - "$work/v2ray.zip" <<'PY'
 import sys,zipfile,pathlib,os
@@ -99,16 +103,27 @@ PY
 fi
 if ! id v2ray >/dev/null 2>&1; then useradd --system --user-group --no-create-home --shell /usr/sbin/nologin v2ray; fi
 install -d -o root -g v2ray -m 750 /etc/v2ray /etc/v2ray/tls
-# Port 80 must be publicly reachable; never fall back to self-signed certificates.
-if [ -e "$CERT/fullchain.pem" ]; then
-  openssl x509 -in "$CERT/fullchain.pem" -noout -checkip "$IP" || { echo "Existing certificate lineage is for another IP; refusing replacement." >&2; exit 1; }
-fi
-/opt/v2ray-certbot/bin/certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --standalone --preferred-profile shortlived --ip-address "$IP" --cert-name v2ray-ip
+# Every requested IP needs public TCP 80 for ACME and renewal.
+IFS=, read -r -a cert_ips <<< "$IPS"
+cert_args=()
+for endpoint in "${cert_ips[@]}"; do
+  if [ -e "$CERT/fullchain.pem" ]; then
+    openssl x509 -in "$CERT/fullchain.pem" -noout -checkip "$endpoint" || { echo "Existing certificate does not cover requested IP; refusing unconfirmed replacement." >&2; exit 1; }
+  fi
+  cert_args+=(--ip-address "$endpoint")
+done
+/opt/v2ray-certbot/bin/certbot certonly --non-interactive --agree-tos --register-unsafely-without-email --standalone --preferred-profile shortlived "${cert_args[@]}" --cert-name v2ray-ip
 install -o root -g v2ray -m 640 "$CERT/fullchain.pem" /etc/v2ray/tls/fullchain.pem
 install -o root -g v2ray -m 640 "$CERT/privkey.pem" /etc/v2ray/tls/privkey.pem
 python3 - <<'PY'
-import json,uuid,secrets,pathlib,os,grp
-c={'log':{'access':'none','loglevel':'warning'},'inbounds':[{'tag':'vmess-grpc-tls','listen':'0.0.0.0','port':int(os.environ['PORT']),'protocol':'vmess','settings':{'clients':[{'id':str(uuid.uuid4()),'alterId':0}]},'streamSettings':{'network':'grpc','security':'tls','tlsSettings':{'minVersion':'1.2','alpn':['h2'],'certificates':[{'certificateFile':'/etc/v2ray/tls/fullchain.pem','keyFile':'/etc/v2ray/tls/privkey.pem'}]},'grpcSettings':{'serviceName':'v2ray_'+secrets.token_hex(12)}}}], 'outbounds':[{'tag':'direct','protocol':'freedom','settings':{}},{'tag':'blocked','protocol':'blackhole','settings':{}}], 'routing':{'domainStrategy':'IPOnDemand','rules':[{'type':'field','domain':['full:localhost','full:metadata.google.internal'],'outboundTag':'blocked'},{'type':'field','ip':['0.0.0.0/8','10.0.0.0/8','127.0.0.0/8','169.254.0.0/16','172.16.0.0/12','192.168.0.0/16','224.0.0.0/4','::1/128','fc00::/7','fe80::/10','ff00::/8'],'outboundTag':'blocked'}]}}
+import json,uuid,secrets,pathlib,os,grp,socket
+# Use the IPv6 wildcard with an explicitly checked dual-stack socket when available.
+try:
+ s=socket.socket(socket.AF_INET6,socket.SOCK_STREAM);s.setsockopt(socket.IPPROTO_IPV6,socket.IPV6_V6ONLY,0);s.bind(('::',0));s.close();listen='::'
+except OSError:
+ if ':' in os.environ['IPS']:raise RuntimeError('IPv6 endpoint requested but IPv6 sockets are unavailable')
+ listen='0.0.0.0'
+c={'log':{'access':'none','loglevel':'warning'},'inbounds':[{'tag':'vmess-grpc-tls','listen':listen,'port':int(os.environ['PORT']),'protocol':'vmess','settings':{'clients':[{'id':str(uuid.uuid4()),'alterId':0}]},'streamSettings':{'network':'grpc','security':'tls','tlsSettings':{'minVersion':'1.2','alpn':['h2'],'certificates':[{'certificateFile':'/etc/v2ray/tls/fullchain.pem','keyFile':'/etc/v2ray/tls/privkey.pem'}]},'grpcSettings':{'serviceName':'v2ray_'+secrets.token_hex(12)}}}], 'outbounds':[{'tag':'direct','protocol':'freedom','settings':{}},{'tag':'blocked','protocol':'blackhole','settings':{}}], 'routing':{'domainStrategy':'IPOnDemand','rules':[{'type':'field','domain':['full:localhost','full:metadata.google.internal'],'outboundTag':'blocked'},{'type':'field','ip':['0.0.0.0/8','10.0.0.0/8','127.0.0.0/8','169.254.0.0/16','172.16.0.0/12','192.168.0.0/16','224.0.0.0/4','::1/128','fc00::/7','fe80::/10','ff00::/8'],'outboundTag':'blocked'}]}}
 p=pathlib.Path('/etc/v2ray/config.json');p.write_text(json.dumps(c,indent=2)+'\n');os.chmod(p,0o640);os.chown(p,0,grp.getgrnam('v2ray').gr_gid)
 print('VMess AEAD / gRPC / TLS configuration created; credentials not logged')
 PY

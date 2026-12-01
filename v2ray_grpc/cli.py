@@ -24,15 +24,58 @@ ROOT = Path(__file__).resolve().parents[1]
 RELEASE = json.loads((Path(__file__).parent / 'releases.json').read_text())
 
 
+def public_ip(value):
+    address = ipaddress.ip_address(value.strip().removeprefix('[').removesuffix(']'))
+    if '%' in str(address) or not address.is_global or address.is_multicast or getattr(address, 'ipv4_mapped', None):
+        raise ValueError('A public IPv4 or IPv6 address is required')
+    return str(address)
+
+
+def certificate_addresses(path):
+    cert = ssl._ssl._test_decode_cert(str(path))
+    return [public_ip(value) for kind, value in cert.get('subjectAltName', []) if kind == 'IP Address']
+
+
+def choose_addresses(detected, explicit='', prefer_ipv6=False, ipv4_only=False, additional=(), covered=None):
+    addresses = [public_ip(value) for value in detected if value]
+    if explicit:
+        addresses = [public_ip(explicit)]
+    addresses += [public_ip(value) for value in additional if value]
+    addresses = list(dict.fromkeys(addresses))
+    if ipv4_only:
+        if explicit and ipaddress.ip_address(public_ip(explicit)).version != 4:
+            raise ValueError('--ipv4-only conflicts with an IPv6 --ip')
+        addresses = [a for a in addresses if ipaddress.ip_address(a).version == 4]
+    if covered is not None:
+        known = {public_ip(a) for a in covered}
+        if any(public_ip(a) not in known for a in ([explicit] if explicit else []) + list(additional)):
+            raise ValueError('Existing certificate does not cover the requested address; no service or certificate changed')
+        addresses = [a for a in addresses if a in known]
+    if explicit and not prefer_ipv6:
+        primary = public_ip(explicit)
+    elif prefer_ipv6:
+        primary = next((a for a in addresses if ipaddress.ip_address(a).version == 6), None)
+        if primary is None:
+            raise ValueError('No verified public IPv6 endpoint is available or covered by the existing certificate')
+    else:
+        primary = next((a for a in addresses if ipaddress.ip_address(a).version == 4), addresses[0] if addresses else None)
+    if primary is None:
+        raise ValueError('No public IP detected; use --ip to set the server public IPv4/IPv6 explicitly')
+    return [primary] + [a for a in addresses if a != primary]
+
+
 def parse_target(target):
     if target.count('@') != 1:
-        raise ValueError('target must be USER@PUBLIC_IPV4')
+        raise ValueError('target must be USER@PUBLIC_IP')
     user, host = target.split('@')
     if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_.-]*', user):
         raise ValueError('Invalid SSH user')
-    address = ipaddress.IPv4Address(host)
-    if not address.is_global or address.is_multicast:
-        raise ValueError('A publicly routable IPv4 address is required')
+    host = host.removeprefix('[').removesuffix(']')
+    if '%' in host:
+        raise ValueError('Scoped IPv6 addresses are not public endpoints')
+    address = ipaddress.ip_address(host)
+    if not address.is_global or address.is_multicast or getattr(address, 'ipv4_mapped', None):
+        raise ValueError('A publicly routable IPv4 or IPv6 address is required')
     return user, str(address)
 
 
@@ -152,8 +195,10 @@ def verify_connection(connection, binary, output):
             else:
                 raise RuntimeError('SOCKS test listener did not start')
             curl = ['curl', '--noproxy', '', '--fail', '--silent', '--show-error', '--max-time', '30', '--socks5-hostname', f'127.0.0.1:{port}']
-            egress = subprocess.run(curl + ['https://api.ipify.org'], check=True, capture_output=True, text=True).stdout.strip()
-            if egress != connection['server']:
+            family = ipaddress.ip_address(connection['server']).version
+            endpoint = 'https://api6.ipify.org' if family == 6 else 'https://api.ipify.org'
+            egress = subprocess.run(curl + [endpoint], check=True, capture_output=True, text=True).stdout.strip()
+            if ipaddress.ip_address(egress) != ipaddress.ip_address(connection['server']):
                 raise RuntimeError(f'Proxy egress IP mismatch: {egress}')
             https = subprocess.run(curl + ['-o', os.devnull, '-w', 'HTTP=%{http_code} TLS_VERIFY=%{ssl_verify_result}', 'https://example.com'], check=True, capture_output=True, text=True).stdout
             if https != 'HTTP=200 TLS_VERIFY=0':
@@ -196,7 +241,7 @@ def generate_files(connection, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=['deploy', 'export', 'renew-test', 'check'])
-    parser.add_argument('--target', required=True, help='SSH USER@PUBLIC_IPV4')
+    parser.add_argument('--target', required=True, help='SSH USER@PUBLIC_IP (IPv4 or IPv6, optional brackets)')
     parser.add_argument('--port', type=int, default=443)
     parser.add_argument('--identity', help='Existing SSH private-key path; never uploaded')
     parser.add_argument('--ssh-config', default='/dev/null', help='Explicit SSH config if needed; default ignores unrelated Includes')
