@@ -25,11 +25,11 @@
 
 ```bash
 # 跳过优化内核，仍开启当前内核的 BBR/fq。
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --no-optimized-kernel
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --no-optimized-kernel
 # 跳过内核与网络参数修改。
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --no-optimized-kernel --no-tune-network
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --no-optimized-kernel --no-tune-network
 # 只读检查当前内核与事务状态。
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --check-kernel
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --check-kernel
 ```
 
 **手动重启前**：做好系统盘快照，确认云串口/救援控制台可访问，安排维护窗口。SSH 连通不等于已经具备失联救援能力。新内核可能不在云厂商支持范围内，不能将本项目检查等同于厂商认证。
@@ -38,8 +38,8 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 
 ```bash
 uname -r
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --verify-kernel
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --export
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --verify-kernel
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --export
 sudo systemctl status v2ray
 sudo systemctl list-timers v2ray-cert-renew.timer
 sysctl net.ipv4.tcp_congestion_control net.core.default_qdisc
@@ -54,7 +54,7 @@ tc qdisc show
 项目锁定每次独立验签的目标版本，普通重复安装不自动追踪上游升级。**需定期维护内核安全更新**；不要把已安装 LTS 当作永久免维护。使用升级入口重新验签最新 LTS、检查兼容性并准备新启动项，原始发行版内核始终保留：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --upgrade-kernel
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --upgrade-kernel
 # 手动重启后再次执行 --verify-kernel 和 --export。
 ```
 
@@ -62,9 +62,9 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 
 ```bash
 # 将下次启动指向原内核；保留内核包，不自动重启。
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --rollback-kernel
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --rollback-kernel
 # 网络参数另行精确恢复；不改启动项。
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --rollback-network
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --rollback-network
 ```
 
 内核回退会移除本工具的 APT 源/key/pin，保留选中原内核的 GRUB drop-in、原配置备份与事务状态。若托管文件或管理员 GRUB 配置已被修改，停止而不是覆盖。回退后默认安装不会静默重新启用优化内核；可加 `--no-optimized-kernel` 继续代理部署。

@@ -8,19 +8,19 @@
 
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --check-network
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --check-network
 ```
 
 普通安装默认应用同样的保守调优；`--tune-network`仍作为显式开关保留，普通安装仍会准备优化内核；若只调参数可与`--export`组合要求调优再验收：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --export --tune-network
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --export --tune-network
 ```
 
 跳过网络参数修改但继续安装：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --no-tune-network
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --no-tune-network
 ```
 
 `--no-tune-network`不跳过优化内核，也不是禁用BBR，恢复原参数需执行下方回滚命令。检查和回滚命令不会继续安装；冲突的网络动作参数会直接报错。
@@ -37,7 +37,7 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 回滚：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --rollback-network
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --rollback-network
 ```
 
 回滚恢复首次记录的运行值，并移除本工具的持久化文件，保留备份。若参数或文件已被其他管理员改动，停止而不是覆盖。已有连接不会被切换或强制断开，服务不会自动重启。回滚不卸载已经加载的内核模块，以免影响其他服务。
@@ -45,7 +45,7 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 只应用网络参数、不运行安装或二维码流程：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/scripts/tune-network.py | sudo python3 - --apply
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/scripts/tune-network.py | sudo python3 - --apply
 ```
 
 ## 按实际问题调整
@@ -65,7 +65,7 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/scripts/tune-net
 有MTU黑洞症状时，可明确应用带探测的配置：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/scripts/tune-network.py | sudo python3 - --apply --enable-mtu-probing
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/scripts/tune-network.py | sudo python3 - --apply --enable-mtu-probing
 ```
 
 已应用不带MTU选项的profile时，先回滚再更改，避免丢失原值。

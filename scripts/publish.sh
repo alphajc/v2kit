@@ -2,7 +2,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-REPO="${1:-alphajc/v2kit}"
+REPO="${1:-solstyx/v2kit}"
 case "$REPO" in *[!a-zA-Z0-9_./-]*|/*|*/../*) echo 'Invalid OWNER/REPO' >&2; exit 1;; esac
 [[ "$REPO" =~ ^[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+$ ]] || { echo 'Use OWNER/REPO' >&2; exit 1; }
 export GIT_SSH_COMMAND='ssh -F /dev/null -o BatchMode=yes -o ConnectTimeout=12'

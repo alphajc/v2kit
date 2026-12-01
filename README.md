@@ -7,7 +7,7 @@ V2Ray 一键部署 · VMess + gRPC + 可信 TLS · IPv4/IPv6 · XanMod LTS / BBR
 **先登录目标服务器，再执行：**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash
 ```
 
 已是 root 时，末尾用 `bash` 即可。仓库为公开仓库，无需 GitHub 令牌、Git 或 SSH 拉取权限。
@@ -34,13 +34,13 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 只验证已有服务并重新生成二维码，不重装或重启 V2Ray：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --export
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --export
 ```
 
 首次接管已部署的兼容节点，保留原凭据：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --adopt-existing
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --adopt-existing
 ```
 
 ### IPv6 与双栈
@@ -50,13 +50,13 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 优先 IPv6（必须有真实公网 IPv6，且现有节点证书已包含该地址）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --ipv6
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --ipv6
 ```
 
 只配置 IPv4，例如暂未放行 IPv6 防火墙：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --ipv4-only
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --ipv4-only
 ```
 
 自动识别地址不符合实际入站 IP 时，用 `--ip 公网IPv4或IPv6` 指定主地址；可用 `--add-ip 另一公网IP` 为新安装添加第二个证书地址。IPv6 参数、VMess 地址与 TLS SAN 使用完整地址，不加 URL 方括号；SSH 高级入口接受带或不带方括号的 IPv6 目标。
@@ -78,25 +78,25 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 
 ```bash
 # 不安装优化内核，保留发行版内核；仍默认开启当前内核的 BBR。
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --no-optimized-kernel
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --no-optimized-kernel
 # 同时跳过内核和网络变更。
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --no-optimized-kernel --no-tune-network
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --no-optimized-kernel --no-tune-network
 # 只读检查，不触发安装。
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --check-kernel
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --check-network
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --check-kernel
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --check-network
 # 维护窗口手动重启后，核实运行内核、BBR/fq，再验收双栈代理。
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --verify-kernel
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --export
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --verify-kernel
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --export
 ```
 
 
 ```bash
 # 为已管理节点重新验签并准备最新 LTS；不自动重启。
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --upgrade-kernel
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --upgrade-kernel
 # 将下次启动指向记录的原内核，保留全部内核包；不自动重启。
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --rollback-kernel
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --rollback-kernel
 # 独立恢复首次记录的网络参数；不改变内核启动项。
-curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --rollback-network
+curl -fsSL https://raw.githubusercontent.com/solstyx/v2kit/main/install.sh | sudo bash -s -- --rollback-network
 ```
 
 `--export`、网络检查与网络回滚均不安装内核。内核检查、升级、验证、回退是独立动作；不能与导出或网络写动作混用。既有节点重复安装保留已验签的内核目标，安全更新通过 `--upgrade-kernel` 在维护窗口单独处理。普通 `bbr` 名称不能单独证明 BBRv3；版本依据来自官方内核包，性能收益需要实测。

@@ -54,3 +54,12 @@ def test_documented_shell_commands_parse():
         assert '\ne```' not in text
         for block in re.findall(r'```bash\n(.*?)\n```',text,re.S):
             subprocess.run(['bash','-n'],input=block,text=True,check=True)
+
+def test_repository_links_and_publish_default():
+    import re
+    for name in ('README.md', 'AGENTS.md', 'docs/NETWORK.md', 'docs/KERNELS.md'):
+        text = (ROOT / name).read_text()
+        links = re.findall(r'https://raw\.githubusercontent\.com/[^\s`]+', text)
+        assert links, name
+        assert all(url.startswith('https://raw.githubusercontent.com/solstyx/v2kit/main/') for url in links), name
+    assert 'REPO="${1:-solstyx/v2kit}"' in (ROOT / 'scripts/publish.sh').read_text()
