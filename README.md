@@ -14,7 +14,8 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 
 - 安装入口直接经管道在 Bash 中执行，**不克隆仓库、不保存入口脚本，不需要远程登录参数**。
 - 自动识别当前服务器公网 IPv4 / IPv6；新部署有双栈时，为两个 IP 一起申请可信证书并监听 TCP 443。IPv6-only 主机也可使用。
-- 自动安装官方核心、设置自启和续期；原有 IPv4 节点不会因新增 IPv6 地址而被自动重置或重签证书。
+- 默认启用当前内核支持的 **BBR + fq**，备份原网络参数并持久化；再安装官方核心、设置自启和续期。原有 IPv4 节点不会因新增 IPv6 地址而被自动重置或重签证书。
+- 如需保留现有网络参数，使用 `--no-tune-network`。内核不支持BBR或存在管理员参数冲突时停止，不悄悄跳过，可显式加该参数继续部署。
 - 安装后验证 TLS/h2 和真实 VMess gRPC 代理出口，再生成终端二维码与 PNG。
 - 软件、服务配置、证书及二维码需要保存在服务器磁盘；“内存执行”只指安装入口脚本不落盘，不是将整个服务部署在内存里。
 
@@ -70,18 +71,20 @@ curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sud
 
 ## 网络与内核
 
-默认不改变主机网络参数；需要时在服务器内显式操作：
+普通安装现在**默认启用BBR + fq**，作用于整台主机；`--export`仍只导出验证，默认不修改网络。原值自动备份，可跳过或回滚：
 
 ```bash
 # 只读检查，不加载模块、不改参数。
 curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --check-network
-# 显式应用当前内核支持的BBR + fq，再继续安装/验收。
+# 保留现有网络参数，仅运行安装/验收（不会关闭已经开启的BBR）。
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --no-tune-network
+# 显式调优开关仍保留；安装模式下与默认行为一致。
 curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --tune-network
 # 恢复首次记录的原值，不重启服务。
 curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --rollback-network
 ```
 
-这些参数作用于整台主机，不只V2Ray；默认不调大缓冲/backlog、不换内核、不改既有网卡队列。原值自动备份，已有管理员配置冲突时停止。`default_qdisc`不会替换现有网卡qdisc，普通`bbr`名称也不能单独证明是BBRv3。
+这些参数作用于整台主机，不只V2Ray；默认不调大缓冲/backlog、不换内核、不改既有网卡队列。原值自动备份，重复运行保留首次备份，已有管理员配置冲突时停止。新安装的监听socket继承BBR；已运行的服务不会自动重启，必要时在维护窗口手动重启使新监听生效。`default_qdisc`不会替换现有网卡qdisc，普通`bbr`名称也不能单独证明是BBRv3。
 
 详见[网络调优与回滚](docs/NETWORK.md)和[专用内核选型](docs/KERNELS.md)。
 

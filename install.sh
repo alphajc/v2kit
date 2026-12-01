@@ -4,7 +4,7 @@
 set -euo pipefail
 umask 077
 MODE=install
-NETWORK_ACTION=none
+NETWORK_ACTION=auto
 IP=""
 IPV6=false
 IPV4_ONLY=false
@@ -22,17 +22,21 @@ while [ "$#" -gt 0 ]; do
     --output) [ "$#" -ge 2 ] || exit 2; OUTPUT=$2; shift 2;;
     --adopt-existing) ADOPT=true; shift;;
     --export) MODE=export; shift;;
-    --tune-network) [ "$NETWORK_ACTION" = none ] || exit 2; NETWORK_ACTION=apply; shift;;
-    --check-network) [ "$NETWORK_ACTION" = none ] || exit 2; NETWORK_ACTION=check; shift;;
-    --rollback-network) [ "$NETWORK_ACTION" = none ] || exit 2; NETWORK_ACTION=rollback; shift;;
+    --tune-network) [ "$NETWORK_ACTION" = auto ] || exit 2; NETWORK_ACTION=apply; shift;;
+    --no-tune-network) [ "$NETWORK_ACTION" = auto ] || exit 2; NETWORK_ACTION=none; shift;;
+    --check-network) [ "$NETWORK_ACTION" = auto ] || exit 2; NETWORK_ACTION=check; shift;;
+    --rollback-network) [ "$NETWORK_ACTION" = auto ] || exit 2; NETWORK_ACTION=rollback; shift;;
     --help|-h)
       printf '%s
-' 'v2kit: run locally on the server as root.' 'Options: --ip PUBLIC_IP --ipv6 --ipv4-only --add-ip PUBLIC_IP --port 443 --export --adopt-existing --output /var/lib/v2kit/output --tune-network --check-network --rollback-network'
+' 'v2kit: run locally on the server as root.' 'Options: --ip PUBLIC_IP --ipv6 --ipv4-only --add-ip PUBLIC_IP --port 443 --export --adopt-existing --output /var/lib/v2kit/output --tune-network --no-tune-network --check-network --rollback-network' 'Default install enables BBR + fq; --export leaves network unchanged unless --tune-network is explicit.'
       exit 0;;
     *) printf 'Unknown option: %s
 ' "$1" >&2; exit 2;;
   esac
 done
+if [ "$NETWORK_ACTION" = auto ]; then
+  if [ "$MODE" = install ]; then NETWORK_ACTION=apply; else NETWORK_ACTION=none; fi
+fi
 [ "$(id -u)" -eq 0 ] || { echo 'Run with sudo bash or as root.' >&2; exit 1; }
 [ "$(uname -m)" = x86_64 ] || { echo 'Debian/Ubuntu amd64 server required.' >&2; exit 1; }
 . /etc/os-release

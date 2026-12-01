@@ -1,8 +1,8 @@
 # 网络参数与 TCP 调优
 
-**默认保留系统网络参数。** gRPC 使用 HTTP/2/TCP；优先确认云带宽、客户端路线、RTT、丢包、CPU和内存瓶颈，再试拥塞控制。BBR不能突破云厂商带宽上限，也不会消除链路的物理时延。TCP拥塞控制由发送端执行：只改服务器不代表客户端上传方向也改成BBR。
+**一键安装默认启用当前内核的BBR + fq，自动备份原值。** `--export`默认不调优，独立调优脚本默认只读。需要保留系统网络参数时使用`--no-tune-network`，这不会关闭已经开启的BBR。 gRPC 使用 HTTP/2/TCP；优先确认云带宽、客户端路线、RTT、丢包、CPU和内存瓶颈，再试拥塞控制。BBR不能突破云厂商带宽上限，也不会消除链路的物理时延。TCP拥塞控制由发送端执行：只改服务器不代表客户端上传方向也改成BBR。
 
-## 项目可选入口
+## 安装、跳过与回滚
 
 登录目标服务器后，只读检查（不加载模块、不修改参数、不重启服务）：
 
@@ -11,11 +11,19 @@
 curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --check-network
 ```
 
-显式启用保守调优，再继续原安装/验收流程：
+普通安装默认应用同样的保守调优；`--tune-network`仍作为显式开关保留，适合与`--export`组合要求调优再验收：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --tune-network
 ```
+
+跳过网络参数修改但继续安装：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/alphajc/v2kit/main/install.sh | sudo bash -s -- --no-tune-network
+```
+
+`--no-tune-network`不是禁用BBR，恢复原参数需执行下方回滚命令。检查和回滚命令不会继续安装；冲突的网络动作参数会直接报错。
 
 **这会改变整台主机的TCP默认行为，而不只V2Ray。** 使用正在运行的发行版内核自带BBR模块；不可用时停止，不自动安装其他内核。只改变两个参数：
 
@@ -81,7 +89,7 @@ sudo systemctl show v2ray -p LimitNOFILE
 
 实际网卡qdisc也需要单独观察。项目不自动执行`tc qdisc replace`，避免破坏云镜像的多队列/整形；`default_qdisc=fq`不等于当前NIC已经变成fq。若需网卡队列改造，先按驱动与队列拓扑制定独立方案。
 
-2026-12-01只读检查已部署Ubuntu主机：运行`7.0.0-30-generic`，当前`cubic`，BBR模块存在但未加载；sysctl默认队列为`fq_codel`，实际网卡是`mq`加`pfifo_fast`叶队列。这说明**检查当前状态比直接套模板更重要**。本次没有给已部署机器实际应用网络参数，未宣称性能提升。
+已部署Ubuntu主机使用发行版`generic`内核，当前已开启BBR；实际网卡仍是`mq`加`pfifo_fast`叶队列，没有由本工具替换。BBR并不保证更快，性能收益仍需相同路线和负载的重复测量，不将短时测速作为长期提升承诺。
 
 ## 官方依据
 

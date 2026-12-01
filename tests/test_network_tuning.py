@@ -108,9 +108,11 @@ def test_readonly_check_does_not_modprobe_or_write(monkeypatch,tmp_path):
     assert not any(c[0] in ('modprobe','systemctl') or '-w' in c for c in commands)
 
 
-def test_entry_default_no_tuning_and_explicit_options():
+def test_entry_default_bbr_and_explicit_options():
     text=(ROOT/'install.sh').read_text()
-    assert 'NETWORK_ACTION=none' in text
+    assert 'NETWORK_ACTION=auto' in text
+    assert 'if [ "$MODE" = install ]; then NETWORK_ACTION=apply; else NETWORK_ACTION=none; fi' in text
+    assert '--no-tune-network)' in text
     assert 'if [ "$NETWORK_ACTION" = apply ]; then run_network apply; fi' in text
     assert '--check-network)' in text and '--rollback-network)' in text
     assert 'tc qdisc replace' not in text and 'sysctl --system' not in text.replace('# Do not run sysctl --system','')
@@ -126,3 +128,33 @@ def test_incomplete_backup_not_overwritten(monkeypatch,tmp_path):
     tune.BACKUP.parent.mkdir(parents=True);tune.BACKUP.write_text(json.dumps({'status':'pending'}))
     with pytest.raises(RuntimeError):tune.apply()
     assert writes==[] and json.loads(tune.BACKUP.read_text())['status']=='pending'
+
+@pytest.mark.parametrize('args,expected',[
+    ([], 'install apply'),
+    (['--no-tune-network'], 'install none'),
+    (['--export'], 'export none'),
+    (['--export','--tune-network'], 'export apply'),
+    (['--tune-network','--export'], 'export apply'),
+    (['--export','--no-tune-network'], 'export none'),
+    (['--check-network'], 'install check'),
+    (['--rollback-network'], 'install rollback'),
+    (['--ipv6'], 'install apply'),
+])
+def test_actual_shell_flag_default_resolution(args,expected):
+    text=(ROOT/'install.sh').read_text()
+    prefix=text.split('[ "$(id -u)" -eq 0 ]',1)[0]
+    prefix += '\nprintf "%s %s" "$MODE" "$NETWORK_ACTION"\n'
+    p=subprocess.run(['bash','-s','--',*args],input=prefix,text=True,capture_output=True,check=True)
+    assert p.stdout==expected
+
+
+@pytest.mark.parametrize('args',[
+    ['--tune-network','--no-tune-network'],
+    ['--no-tune-network','--tune-network'],
+    ['--check-network','--tune-network'],
+    ['--rollback-network','--no-tune-network'],
+])
+def test_conflicting_network_flags_stop_before_mutation(args):
+    text=(ROOT/'install.sh').read_text().split('[ "$(id -u)" -eq 0 ]',1)[0]
+    p=subprocess.run(['bash','-s','--',*args],input=text,text=True,capture_output=True)
+    assert p.returncode==2
