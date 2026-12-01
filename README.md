@@ -1,4 +1,6 @@
-# V2Ray · VMess + gRPC + TLS
+# v2kit
+
+V2Ray 一键部署工具 · VMess + gRPC + TLS
 
 一条命令完成官方核心安装、可信公网 IPv4 证书、systemd 自启与续期、真实代理验证和 VMess 二维码。重复运行保留原 UUID/serviceName，不重复研究、不重写脚本。
 
@@ -7,8 +9,8 @@
 依赖：本机 Python 3.10+、SSH、curl；服务器 Debian/Ubuntu **amd64**，SSH 用户具有免密 sudo。原流程实测 Debian 13。云防火墙需对公网放行 **TCP 80 和 443**；若用自定义代理端口，同样放行该端口。80 必须保留用于证书续期。
 
 ```bash
-git clone git@github.com:alphajc/v2ray-grpc-tls.git
-cd v2ray-grpc-tls
+git clone git@github.com:alphajc/v2kit.git
+cd v2kit
 # 将 USER@PUBLIC_IP 换成实际 SSH 目标。
 bash run.sh deploy --target USER@PUBLIC_IP
 ```
@@ -54,7 +56,7 @@ bash run.sh renew-test --target USER@PUBLIC_IP
 源码提交后运行：
 
 ```bash
-bash scripts/publish.sh alphajc/v2ray-grpc-tls
+bash scripts/publish.sh alphajc/v2kit
 ```
 
 已有仓库直接 SSH 推送；仅在有已授权 GitHub CLI 时自动创建私有仓库，否则给出空仓库创建入口。不会借用 CNB 等其他平台的凭据，不会强推或覆盖远端历史。
